@@ -722,11 +722,18 @@ async function loadDataset(dsId) {
     const finished = new Set();
     setStatus("STREAMING…", "loading");
     valStreamMeta.textContent = "Loading map…";
-    preview.then(buffer => {
+    const firstView = preview.then(buffer => {
       if (!buffer || abort.signal.aborted || finished.size === tiles.length) return;
       showPreview(buffer, tiles, finished);
-      if (previews.size) setStatus("REFINING…", "loading");
+      if (previews.size) {
+        setStatus("REFINING…", "loading");
+        if (!finished.size) valStreamMeta.textContent = "Preview · loading full resolution…";
+      }
     }).catch(err => console.warn("Skipping damaged preview", err));
+
+    // Reserve bandwidth for the overview, but never block detail on a stalled preview.
+    await Promise.race([firstView, new Promise(resolve => setTimeout(resolve, 1800))]);
+    if (abort.signal.aborted) return;
 
     // Parallel HD lane fetch
     const lanePromise = (manifest.has_lanes && manifest.lanes_file)
@@ -1230,7 +1237,22 @@ async function boot() {
           ${badges.join("")}
         </div>
       `;
-      btn.addEventListener("click", () => loadDataset(d.id));
+      // Warm only the small overview on desktop hover, never the full tiles.
+      let warmTimer;
+      btn.addEventListener("pointerenter", e => {
+        if (e.pointerType !== "mouse" || d.id === activeDatasetId || navigator.connection?.saveData) return;
+        warmTimer = setTimeout(() => {
+          for (const file of ["manifest.json", "preview-v1.bin"]) {
+            fetch(`./data/${d.id}/${file}`, { priority: "low" })
+              .then(response => response.arrayBuffer()).catch(() => {});
+          }
+        }, 100);
+      });
+      btn.addEventListener("pointerleave", () => clearTimeout(warmTimer));
+      btn.addEventListener("click", () => {
+        clearTimeout(warmTimer);
+        if (d.id !== activeDatasetId || activeAbort?.signal.aborted) loadDataset(d.id);
+      });
       mapListEl.appendChild(btn);
     });
     if (catalog.length > 0) {
