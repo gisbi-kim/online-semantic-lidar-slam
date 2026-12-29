@@ -195,7 +195,7 @@
     {
       "id": "mulran_dcc02",
       "title": "MulRan DCC02 (4.27 km)",
-      "subtitle": "Ouster OS1-64 \u00b7 100Hz IMU \u00b7 65 Utonia-Loop Closures + HD Lanes",
+      "subtitle": "Ouster OS1-64 \u00b7 100Hz IMU \u00b7 56 Loop Closures + HD Lanes",
       "sensor": "Ouster OS1-64",
       "tag": "4.3 km \u00b7 Reverse Loops",
       "ego_rig": "mulran",
@@ -203,41 +203,41 @@
       "has_feat": false,
       "has_lanes": true,
       "stats": {
-        "num_tris": 21305978,
-        "num_verts": 16424398,
-        "num_tiles": 379,
-        "num_loops": 55,
-        "lane_pts": 677198,
-        "raw_vbo_mb": 1158.18,
-        "mesh_gz_mb": 177.55,
-        "lanes_gz_mb": 2.1,
-        "gz_total_mb": 179.65,
-        "max_tile_mb": 0.71,
-        "compression_ratio": 6.4
+        "num_tris": 21827879,
+        "num_verts": 17374598,
+        "num_tiles": 398,
+        "num_loops": 56,
+        "lane_pts": 432451,
+        "raw_vbo_mb": 1186.55,
+        "mesh_gz_mb": 155.71,
+        "lanes_gz_mb": 1.43,
+        "gz_total_mb": 157.14,
+        "max_tile_mb": 0.62,
+        "compression_ratio": 7.6
       },
       "overview": {
         "counts": [
           [
-            2235398,
-            2387876,
-            1659952,
-            8983186,
-            43385,
-            382596,
-            732005
+            2266255,
+            2482591,
+            1792888,
+            9619829,
+            45234,
+            395858,
+            771943
           ],
           [
-            2235398,
-            2387876,
-            1659952,
-            8983186,
-            43385,
-            382596,
-            732005
+            2266255,
+            2482591,
+            1792888,
+            9619829,
+            45234,
+            395858,
+            771943
           ]
         ],
-        "size": 5681883,
-        "quick": 890869
+        "size": 6706730,
+        "quick": 1108302
       }
     },
     {
@@ -251,43 +251,43 @@
       "has_feat": false,
       "has_lanes": true,
       "stats": {
-        "num_tris": 21538183,
-        "num_verts": 16436347,
-        "num_tiles": 384,
+        "num_tris": 22056040,
+        "num_verts": 17735908,
+        "num_tiles": 410,
         "num_loops": 78,
-        "lane_pts": 749631,
-        "raw_vbo_mb": 1170.8,
-        "mesh_gz_mb": 180.29,
-        "lanes_gz_mb": 2.39,
-        "gz_total_mb": 182.68,
-        "max_tile_mb": 0.72,
-        "compression_ratio": 6.4
+        "lane_pts": 534803,
+        "raw_vbo_mb": 1198.95,
+        "mesh_gz_mb": 157.99,
+        "lanes_gz_mb": 1.81,
+        "gz_total_mb": 159.79,
+        "max_tile_mb": 0.59,
+        "compression_ratio": 7.5
       },
       "overview": {
         "counts": [
           [
-            2819882,
-            3288102,
-            1352767,
-            7842738,
-            22238,
-            660433,
-            450187
+            2980566,
+            3513224,
+            1487048,
+            8561277,
+            23391,
+            692764,
+            477638
           ],
           [
-            2819882,
-            3288102,
-            1352767,
-            7842738,
-            22238,
-            660433,
-            450187
+            2980566,
+            3513224,
+            1487048,
+            8561277,
+            23391,
+            692764,
+            477638
           ]
         ],
-        "size": 5460840,
-        "quick": 829427
+        "size": 6733311,
+        "quick": 1092770
       }
     }
   ],
-  "total_gz_mb": 483.85
+  "total_gz_mb": 438.45
 }

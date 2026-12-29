@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#070b14" />
   <title>Online Semantic LiDAR SLAM · Interactive 3D Showcase</title>
-  <link rel="stylesheet" href="./style.css?v=mesh3" />
-  <link rel="preload" as="fetch" crossorigin href="./data/catalog.json?v=mesh3" />
+  <link rel="stylesheet" href="./style.css?v=pgolive1" />
+  <link rel="preload" as="fetch" crossorigin href="./data/catalog.json?v=pgolive1" />
   <script>
     const initialMap = new URLSearchParams(location.search).get("map") || "kitti_06";
     if (/^[a-z0-9_]+$/.test(initialMap)) {
@@ -17,7 +17,7 @@
         link.rel = "preload";
         link.as = "fetch";
         link.crossOrigin = "anonymous";
-        link.href = "./data/" + initialMap + "/" + file + "?v=mesh3";
+        link.href = "./data/" + initialMap + "/" + file + "?v=pgolive1";
         document.head.append(link);
       }
     }
@@ -35,7 +35,8 @@
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/Line2.js" />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineMaterial.js" />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineGeometry.js" />
-  <link rel="modulepreload" href="./app.js?v=trajectory4" />
+  <link rel="modulepreload" href="./pgo.js?v=live1" />
+  <link rel="modulepreload" href="./app.js?v=pgolive1" />
   <link rel="modulepreload" href="./kitti_wagon.js" />
   <link rel="modulepreload" href="./mulran_car.js" />
 </head>
@@ -254,6 +255,6 @@
     Dbl-Click: Set Pivot · Drag: Orbit · Right-Drag: Pan · WASD/QE: Fly · C: Cutaway · Space: Tour
   </div>
 
-  <script type="module" src="./app.js?v=trajectory4"></script>
+  <script type="module" src="./app.js?v=pgolive1"></script>
 </body>
 </html>

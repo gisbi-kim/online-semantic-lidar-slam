@@ -1,3 +1,4 @@
+import { setPoseGraph, correctMeshes } from "./pgo.js?v=live1";
 import { kittiWagon } from "./kitti_wagon.js";
 import { mulranCar } from "./mulran_car.js";
 import * as THREE from "three";
@@ -78,7 +79,7 @@ const clusterColorUniform = Array.from({ length: 24 }, (_, k) => {
 });
 const classMaskUniform = new Float32Array([1, 1, 1, 1, 1, 1, 1, 0]);
 
-// --- Zero-Overhead Baked Semantic Material (NO per-vertex PGO texfetch -> 60-120 FPS!) ---
+// --- Semantic material for corrected world coordinates ---
 const meshMaterial = new THREE.ShaderMaterial({
   side: THREE.FrontSide,
   toneMapped: false,
@@ -376,7 +377,7 @@ function decodeUmsh02(ab) {
   const sem = new Uint8Array(ab.slice(off, off + V)); off += V;
   const conf = new Uint8Array(ab.slice(off, off + V)); off += V;
   const feat = new Uint16Array(V);
-  if (hasFeat) {
+  if (flags & 3) {
     const loOff = off; off += V;
     const hiOff = off; off += V;
     for (let i = 0; i < V; i++) {
@@ -397,7 +398,8 @@ function decodeUmsh02(ab) {
   geom.setAttribute("normal", new THREE.BufferAttribute(norm, 3, true));
   geom.setAttribute("aSem", new THREE.BufferAttribute(sem, 1, false));
   geom.setAttribute("aConf", new THREE.BufferAttribute(conf, 1, true));
-  geom.setAttribute("aFeat", new THREE.BufferAttribute(feat, 1, false));
+  if (flags & 2) geom.userData.kf = feat;
+  geom.setAttribute("aFeat", new THREE.BufferAttribute(hasFeat ? feat : new Uint16Array(V), 1, false));
   geom.setIndex(new THREE.BufferAttribute(idx, 1));
   geom.computeBoundingSphere();
   return geom;
@@ -494,7 +496,7 @@ function removePreview(index) {
 }
 
 async function readBinary(url, signal, priority = "auto", progress) {
-  const response = await fetch(url + "?v=mesh3", { signal, priority });
+  const response = await fetch(url + "?v=pgolive1", { signal, priority });
   if (!response.ok) throw new Error(url + " HTTP " + response.status);
   if (progress && response.body) {
     let bytes = 0;
@@ -531,11 +533,15 @@ function showOverview(buffer, manifest, withLanes) {
     offset += size;
     return size ? buffer.slice(offset - size, offset) : null;
   }
-  manifest.tiles.forEach((_, i) => {
+  const geometries = manifest.tiles.map(() => {
     const raw = block();
-    if (!raw) return;
-    const mesh = new THREE.Mesh(decodeUmsh02(raw), meshMaterial);
+    return raw ? decodeUmsh02(raw) : null;
+  });
+  correctMeshes(geometries.filter(g => g?.userData.kf));
+  geometries.forEach((geometry, i) => {
     removePreview(i);
+    if (!geometry) return;
+    const mesh = new THREE.Mesh(geometry, meshMaterial);
     previews.set(i, mesh);
     meshGroup.add(mesh);
   });
@@ -566,7 +572,9 @@ function detailStream(base, manifest, signal, fallback) {
         setLanes(raw);
         bytes += manifest.lanes_gz_bytes;
       } else {
-        const mesh = new THREE.Mesh(decodeUmsh02(raw), meshMaterial);
+        const geometry = decodeUmsh02(raw);
+        if (geometry.userData.kf) correctMeshes([geometry]);
+        const mesh = new THREE.Mesh(geometry, meshMaterial);
         removePreview(i);
         meshGroup.add(mesh);
         loadedMeshes.push(mesh);
@@ -633,7 +641,7 @@ async function warmMaps(signal) {
     if (signal.aborted || document.hidden || camMode !== "orbit") return;
     try {
       await Promise.all(["manifest.json", "quick-v2.bin"].map(async file => {
-        const res = await fetch("./data/" + d.id + "/" + file + "?v=mesh3", { signal, priority: "low" });
+        const res = await fetch("./data/" + d.id + "/" + file + "?v=pgolive1", { signal, priority: "low" });
         if (!res.ok) throw new Error("Preview not cached");
         await res.arrayBuffer();
       }));
@@ -859,11 +867,12 @@ async function loadDataset(dsId) {
       if (!abort.signal.aborted) console.warn("Preview unavailable", err);
       return null;
     });
-    const res = await fetch(`${base}/manifest.json?v=mesh3`, { signal: abort.signal });
+    const res = await fetch(`${base}/manifest.json?v=pgolive1`, { signal: abort.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const manifest = await res.json();
     if (abort.signal.aborted) return;
 
+    setPoseGraph(manifest.pgo_table);
     activeManifest = manifest;
     setMeshVisible(meshGroup.visible || !manifest.has_lanes);
     const st = manifest.stats;
@@ -1369,7 +1378,7 @@ function animate() {
 // --- Boot: Load Catalog & Auto-Open First Map ---
 async function boot() {
   try {
-    const r = await fetch("./data/catalog.json?v=mesh3");
+    const r = await fetch("./data/catalog.json?v=pgolive1");
     const cat = await r.json();
     catalog = cat.datasets || [];
     mapListEl.innerHTML = "";
@@ -1398,7 +1407,7 @@ async function boot() {
         if (warmed.has(d.id) || e.pointerType !== "mouse" || d.id === activeDatasetId || navigator.connection?.saveData) return;
         warmTimer = setTimeout(() => {
           for (const file of ["manifest.json", "quick-v2.bin"]) {
-            fetch(`./data/${d.id}/${file}?v=mesh3`, { priority: "low" })
+            fetch(`./data/${d.id}/${file}?v=pgolive1`, { priority: "low" })
               .then(response => response.arrayBuffer()).catch(() => {});
           }
         }, 100);
