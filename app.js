@@ -492,7 +492,7 @@ function removePreview(index) {
 }
 
 async function readBinary(url, signal, priority = "auto", progress) {
-  const response = await fetch(url, { signal, priority });
+  const response = await fetch(url + "?v=mesh3", { signal, priority });
   if (!response.ok) throw new Error(url + " HTTP " + response.status);
   if (progress && response.body) {
     let bytes = 0;
@@ -593,15 +593,15 @@ function detailStream(base, manifest, signal, fallback) {
     function request(i, rank) {
       if (!complete.has(i) && !pending.has(i) && !(retry.get(i) > now)) queue.push({ i, rank });
     }
-    if (fallback || close) {
+    if (meshGroup.visible && (fallback || close)) {
       spheres.forEach((s, i) => {
         const d = s.distanceToPoint(camera.position);
         if (fallback || (d < voxel * 340 && frustum.intersectsSphere(s))) {
           request(i, d + 0.5 * s.center.distanceTo(controls.target));
         }
       });
-      if (manifest.has_lanes && laneEnabled) request(lanes, voxel * 220);
     }
+    if (manifest.has_lanes && laneEnabled && (fallback || close || !meshGroup.visible)) request(lanes, voxel * 220);
     queue.sort((a, b) => a.rank - b.rank);
     for (const { i } of queue) {
       if (pending.size >= 4) break;
@@ -631,7 +631,7 @@ async function warmMaps(signal) {
     if (signal.aborted || document.hidden || camMode !== "orbit") return;
     try {
       await Promise.all(["manifest.json", "quick-v2.bin"].map(async file => {
-        const res = await fetch("./data/" + d.id + "/" + file, { signal, priority: "low" });
+        const res = await fetch("./data/" + d.id + "/" + file + "?v=mesh3", { signal, priority: "low" });
         if (!res.ok) throw new Error("Preview not cached");
         await res.arrayBuffer();
       }));
@@ -740,6 +740,34 @@ function fitDefaultCamera(manifest) {
   if (manifest?.default_cam) {
     camera.position.set(...manifest.default_cam.eye);
     controls.target.set(...manifest.default_cam.target);
+    if (manifest.ego_rig === "mulran") {
+      // Include the entire route and leave room for open side panels.
+      const back = camera.position.clone().sub(controls.target).normalize();
+      const right = new THREE.Vector3().crossVectors(camera.up, back).normalize();
+      const up = new THREE.Vector3().crossVectors(back, right);
+      const gutter = Math.max(...[leftPanel, rightPanel].map(panel =>
+        panel.classList.contains("collapsed") ? 0 : panel.offsetWidth + 14));
+      const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const tx = tangent * camera.aspect * Math.max(0.48, 1 - 2 * gutter / innerWidth) * 0.95;
+      const ty = tangent * 0.85;
+      // Center the projected route between the two limiting frustum planes.
+      function fitAxis(axis, slope) {
+        let positive = -Infinity, negative = -Infinity;
+        for (const tile of manifest.tiles) {
+          const v = new THREE.Vector3(tile.cx, tile.cy, tile.cz).sub(controls.target);
+          const depth = v.dot(back) + tile.rad * Math.hypot(1, 1 / slope);
+          positive = Math.max(positive, depth + v.dot(axis) / slope);
+          negative = Math.max(negative, depth - v.dot(axis) / slope);
+        }
+        controls.target.addScaledVector(axis, (positive - negative) * slope / 2);
+        return (positive + negative) / 2;
+      }
+      const distance = Math.min(2300, Math.max(fitAxis(right, tx), fitAxis(up, ty)));
+      camera.position.copy(controls.target).addScaledVector(back, distance);
+      controls.maxDistance = Math.max(1400, distance * 1.1);
+    } else {
+      controls.maxDistance = 1400;
+    }
     controls.update();
   }
 }
@@ -817,12 +845,13 @@ async function loadDataset(dsId) {
       if (!abort.signal.aborted) console.warn("Preview unavailable", err);
       return null;
     });
-    const res = await fetch(`${base}/manifest.json`, { signal: abort.signal });
+    const res = await fetch(`${base}/manifest.json?v=mesh3`, { signal: abort.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const manifest = await res.json();
     if (abort.signal.aborted) return;
 
     activeManifest = manifest;
+    setMeshVisible(meshGroup.visible || !manifest.has_lanes);
     const st = manifest.stats;
     dsSubtitle.textContent = manifest.subtitle;
     sceneMinZ = manifest.bounds.min[2];
@@ -830,7 +859,7 @@ async function loadDataset(dsId) {
     updateClipZ();
     setEgoRig(manifest.ego_rig || "pedestrian");
     syncFeatureButtons(!!manifest.has_feat);
-    meshMaterial.uniforms.uAsphaltContrast.value = manifest.has_lanes ? 0.78 : 1.0;
+    meshMaterial.uniforms.uAsphaltContrast.value = laneEnabled && manifest.has_lanes ? 0.78 : 1.0;
 
     document.getElementById("stat-gz").textContent = `${st.gz_total_mb.toFixed(1)} MB`;
     document.getElementById("stat-ratio").textContent = `${st.compression_ratio.toFixed(1)}×`;
@@ -1022,7 +1051,7 @@ function applyPivotAt(cx, cy) {
   _ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
   _ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
   _raycaster.setFromCamera(_ndc, camera);
-  const hits = _raycaster.intersectObjects(meshGroup.children, false);
+  const hits = meshGroup.visible ? _raycaster.intersectObjects(meshGroup.children, false) : [];
   const meshHit = hits.length > 0 ? hits[0] : null;
   const laneHit = pickLanePoint(_raycaster.ray);
   let chosen = null;
@@ -1124,11 +1153,30 @@ document.getElementById("tta-row").addEventListener("click", (e) => {
   document.querySelectorAll("#tta-row .chip").forEach((x) => x.classList.toggle("active", x === b));
   updateSemanticBarChart();
 });
+const meshButton = document.getElementById("btn-mesh");
+function setMeshVisible(visible) {
+  meshGroup.visible = visible;
+  meshButton.textContent = visible ? "Mesh ON" : "Mesh OFF";
+  meshButton.setAttribute("aria-pressed", String(visible));
+  if (!visible && activeManifest?.has_lanes && !laneEnabled) {
+    document.querySelector('#lane-row [data-lane="1"]').click();
+  }
+  pivotMarker.visible = false;
+  syncOverlays();
+}
+function syncOverlays() {
+  const show = meshGroup.visible || !activeManifest?.has_lanes;
+  overlayGroup.visible = show && document.getElementById("chk-traj").checked;
+  egoGroup.visible = show && document.getElementById("chk-ego").checked;
+  grid.visible = show && document.getElementById("chk-grid").checked;
+}
+meshButton.addEventListener("click", () => setMeshVisible(!meshGroup.visible));
 document.getElementById("lane-row").addEventListener("click", (e) => {
   const b = e.target.closest(".chip");
   if (!b) return;
   if (b.dataset.lane !== undefined) {
     laneEnabled = b.dataset.lane === "1";
+    if (!laneEnabled && !meshGroup.visible) setMeshVisible(true);
     laneGroup.visible = laneEnabled;
     meshMaterial.uniforms.uAsphaltContrast.value = (laneEnabled && activeManifest?.has_lanes) ? 0.78 : 1.0;
     document.querySelectorAll("#lane-row [data-lane]").forEach((x) => x.classList.toggle("active", x === b));
@@ -1165,9 +1213,9 @@ document.getElementById("chk-cutaway").addEventListener("change", (e) => {
   meshMaterial.side = e.target.checked ? THREE.FrontSide : THREE.DoubleSide;
   meshMaterial.needsUpdate = true;
 });
-document.getElementById("chk-traj").addEventListener("change", (e) => { overlayGroup.visible = e.target.checked; });
-document.getElementById("chk-ego").addEventListener("change", (e) => { egoGroup.visible = e.target.checked; });
-document.getElementById("chk-grid").addEventListener("change", (e) => { grid.visible = e.target.checked; });
+for (const id of ["chk-traj", "chk-ego", "chk-grid"]) {
+  document.getElementById(id).addEventListener("change", syncOverlays);
+}
 
 // Drawers + Fullscreen
 const leftPanel = document.getElementById("left-panel");
@@ -1192,6 +1240,10 @@ document.getElementById("btn-fullscreen").addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  if (e.code === "KeyM" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.isContentEditable) {
+    if (!e.repeat) meshButton.click();
+    return;
+  }
   if (e.target.matches("input,button,select,textarea")) return;
   const k = e.key.toLowerCase();
   if (e.code === "Space") {
@@ -1303,7 +1355,7 @@ function animate() {
 // --- Boot: Load Catalog & Auto-Open First Map ---
 async function boot() {
   try {
-    const r = await fetch("./data/catalog.json?v=lod2");
+    const r = await fetch("./data/catalog.json?v=mesh3");
     const cat = await r.json();
     catalog = cat.datasets || [];
     mapListEl.innerHTML = "";
@@ -1332,7 +1384,7 @@ async function boot() {
         if (warmed.has(d.id) || e.pointerType !== "mouse" || d.id === activeDatasetId || navigator.connection?.saveData) return;
         warmTimer = setTimeout(() => {
           for (const file of ["manifest.json", "quick-v2.bin"]) {
-            fetch(`./data/${d.id}/${file}`, { priority: "low" })
+            fetch(`./data/${d.id}/${file}?v=mesh3`, { priority: "low" })
               .then(response => response.arrayBuffer()).catch(() => {});
           }
         }, 100);

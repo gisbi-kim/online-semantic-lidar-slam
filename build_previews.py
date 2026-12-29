@@ -85,9 +85,17 @@ def build(path):
     m = json.loads(path.read_text(encoding="utf8"))
     raws = []
     counts = np.zeros((2,7), dtype=np.int64)
+    # A complete lane file can mask a truncated mesh. Check the actual vertices
+    # against the driving route before writing either overview.
+    occupied = set()
     for tile in m["tiles"]:
         raw = gzip.decompress((path.parent/tile["file"]).read_bytes())
         n = struct.unpack_from("<I", raw, 8)[0]
+        if m["ego_rig"] == "mulran":
+            x, y, _, scale = struct.unpack_from("<4f", raw, 20)
+            xy = np.frombuffer(raw, "<u2", 2*n, 36).reshape(2, n).cumsum(1, dtype="<u2")
+            gx, gy = np.floor((xy * scale + np.array([[x], [y]])) / 5).astype(np.int64)
+            occupied.update(np.unique(gx * 1000000 + gy).tolist())
         sem = np.frombuffer(raw, "u1", n, 36+8*n) & 7
         original = sem
         if m["has_feat"]:
@@ -96,9 +104,19 @@ def build(path):
         for row, values in zip(counts, (sem, original)):
             row += np.bincount(values, minlength=8)[:7]
         raws.append(raw)
-    quick = pack(mesh_blocks(raws, m["voxel_size"] * (6.2 if m["has_feat"] else 8.3)))
+    if m["ego_rig"] == "mulran":
+        route = np.floor(np.asarray(m["trajectory"])[:, :2] / 5).astype(np.int64)
+        missing = sum(not any((x+i)*1000000 + y+j in occupied
+                              for i in (-1, 0, 1) for j in (-1, 0, 1)) for x, y in route)
+        if missing > 0.01 * len(route):
+            raise ValueError(f"{path}: no mesh near {missing}/{len(route)} trajectory samples")
+    # The long MulRan routes span several times the area of the other maps.
+    quick_step, overview_step = (6.2, 3.05) if m["has_feat"] else (8.3, 3.46)
+    if m["ego_rig"] == "mulran":
+        quick_step, overview_step = 11, 4.8
+    quick = pack(mesh_blocks(raws, m["voxel_size"] * quick_step))
     (path.parent/"quick-v2.bin").write_bytes(quick)
-    parts = mesh_blocks(raws, m["voxel_size"] * (3.05 if m["has_feat"] else 3.46))
+    parts = mesh_blocks(raws, m["voxel_size"] * overview_step)
     if m["has_lanes"]:
         parts.append(lane_overview(path.parent/m["lanes_file"]))
     packed = pack(parts)
@@ -107,8 +125,17 @@ def build(path):
     return dict(counts=counts.tolist(), size=len(packed), quick=len(quick))
 
 
-catalog = Path("data/catalog.json")
-data = json.loads(catalog.read_text())
-for entry in data["datasets"]:
-    entry["overview"] = build(catalog.parent/entry["id"]/"manifest.json")
-catalog.write_text(json.dumps(data, indent=2) + "\n")
+if __name__ == "__main__":
+    import sys
+    catalog = Path("data/catalog.json")
+    data = json.loads(catalog.read_text(encoding="utf8"))
+    for entry in data["datasets"]:
+        if sys.argv[1:] and entry["id"] not in sys.argv[1:]:
+            continue
+        path = catalog.parent/entry["id"]/"manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf8"))
+        for key in entry.keys() & manifest.keys():
+            entry[key] = manifest[key]
+        entry["overview"] = build(path)
+    data["total_gz_mb"] = round(sum(m["stats"]["gz_total_mb"] for m in data["datasets"]), 2)
+    catalog.write_text(json.dumps(data, indent=2) + "\n", encoding="utf8")

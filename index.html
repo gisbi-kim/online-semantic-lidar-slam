@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#070b14" />
   <title>Online Semantic LiDAR SLAM · Interactive 3D Showcase</title>
-  <link rel="stylesheet" href="./style.css?v=20261229_bar1" />
-  <link rel="preload" as="fetch" crossorigin href="./data/catalog.json?v=lod2" />
+  <link rel="stylesheet" href="./style.css?v=mesh3" />
+  <link rel="preload" as="fetch" crossorigin href="./data/catalog.json?v=mesh3" />
   <script>
     const initialMap = new URLSearchParams(location.search).get("map") || "kitti_06";
     if (/^[a-z0-9_]+$/.test(initialMap)) {
@@ -17,7 +17,7 @@
         link.rel = "preload";
         link.as = "fetch";
         link.crossOrigin = "anonymous";
-        link.href = "./data/" + initialMap + "/" + file;
+        link.href = "./data/" + initialMap + "/" + file + "?v=mesh3";
         document.head.append(link);
       }
     }
@@ -32,7 +32,7 @@
   </script>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js" />
-  <link rel="modulepreload" href="./app.js?v=lod2" />
+  <link rel="modulepreload" href="./app.js?v=mesh3" />
   <link rel="modulepreload" href="./kitti_wagon.js" />
   <link rel="modulepreload" href="./mulran_car.js" />
 </head>
@@ -53,6 +53,7 @@
     <span class="top-meta top-hide-narrow" id="top-meta">UMSH02 · Native gzip WebGL2</span>
     <div class="top-sep top-hide-narrow"></div>
     <span class="mono top-ratio top-hide-narrow" id="top-ratio">—</span>
+    <button id="btn-mesh" class="top-icon-btn" type="button" aria-pressed="true" aria-label="Show mesh" aria-keyshortcuts="M" title="Toggle mesh (M)">Mesh ON</button>
     <button id="btn-fullscreen" class="top-icon-btn" type="button" title="Fullscreen">⛶</button>
   </header>
 
@@ -246,6 +247,6 @@
     Dbl-Click: Set Pivot · Drag: Orbit · Right-Drag: Pan · WASD/QE: Fly · C: Cutaway · Space: Tour
   </div>
 
-  <script type="module" src="./app.js?v=lod2"></script>
+  <script type="module" src="./app.js?v=mesh3"></script>
 </body>
 </html>
