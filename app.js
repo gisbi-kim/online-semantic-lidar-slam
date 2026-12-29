@@ -2,6 +2,9 @@ import { kittiWagon } from "./kitti_wagon.js";
 import { mulranCar } from "./mulran_car.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 
 // --- Constants & Touch Detection ---
 const IS_TOUCH_DEVICE =
@@ -217,7 +220,7 @@ const laneMat = new THREE.ShaderMaterial({
     uPixelRatio: sharedPixelRatio,
     uLaneCut: { value: 0.08 },
     uLaneSize: { value: 1.5 },
-    uLanePalette: { value: 0 },
+    uLanePalette: { value: 1 },
   },
   vertexShader: `
     attribute float aScore;
@@ -249,9 +252,8 @@ const laneMat = new THREE.ShaderMaterial({
       if (d > 0.5) discard;
       float hot = clamp((vScore - uLaneCut) / max(0.08, 1.0 - uLaneCut), 0.0, 1.0);
       vec3 c;
-      if (uLanePalette == 1)      c = mix(vec3(1.0, 0.80, 0.22), vec3(1.0, 0.96, 0.65), hot);
-      else if (uLanePalette == 2) c = mix(vec3(0.25, 0.92, 1.0), vec3(0.85, 1.0, 1.0), hot);
-      else                        c = mix(vec3(0.92, 0.96, 1.0), vec3(1.0, 0.94, 0.68), hot);
+      if (uLanePalette == 2) c = mix(vec3(0.25, 0.92, 1.0), vec3(0.85, 1.0, 1.0), hot);
+      else                   c = mix(vec3(1.0, 0.80, 0.22), vec3(1.0, 0.96, 0.65), hot);
       float alpha = smoothstep(0.5, 0.28, d) * (0.84 + 0.16 * hot);
       gl_FragColor = vec4(c, alpha);
     }
@@ -676,15 +678,27 @@ function updateClipZ() {
   }
 }
 
+const trajectoryWidth = document.getElementById("trajectory-width");
+const trajectoryValue = document.getElementById("trajectory-value");
+trajectoryWidth.addEventListener("input", () => {
+  const width = trajectoryWidth.valueAsNumber;
+  trajectoryValue.textContent = width + " px";
+  const line = overlayGroup.getObjectByName("trajectory");
+  if (line) line.material.linewidth = width;
+});
+
 function buildTrajAndLoops(manifest) {
   const tr = manifest.trajectory || [];
   if (tr.length >= 2) {
     const pts = [];
     for (let i = 0; i < tr.length; i++) pts.push(tr[i][0], tr[i][1], tr[i][2] + 0.20);
-    const tg = new THREE.BufferGeometry();
-    tg.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    const line = new THREE.Line(tg, new THREE.LineBasicMaterial({ color: 0x38d6f5, transparent: true, opacity: 0.92 }));
-    line.renderOrder = 2;
+    const tg = new LineGeometry().setPositions(pts);
+    const line = new Line2(tg, new LineMaterial({
+      color: 0x00ccff, linewidth: trajectoryWidth.valueAsNumber, worldUnits: false,
+      transparent: true, opacity: 0.96, depthWrite: false, toneMapped: false
+    }));
+    line.name = "trajectory";
+    line.renderOrder = 3.5;
     overlayGroup.add(line);
   }
   const arcs = manifest.loop_arcs || [];

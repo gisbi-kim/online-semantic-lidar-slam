@@ -32,7 +32,10 @@
   </script>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js" />
-  <link rel="modulepreload" href="./app.js?v=mesh3" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/Line2.js" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineMaterial.js" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineGeometry.js" />
+  <link rel="modulepreload" href="./app.js?v=trajectory4" />
   <link rel="modulepreload" href="./kitti_wagon.js" />
   <link rel="modulepreload" href="./mulran_car.js" />
 </head>
@@ -184,8 +187,7 @@
     <div class="chip-row" id="lane-row">
       <button class="chip active" data-lane="1">Lane ON</button>
       <button class="chip" data-lane="0">OFF</button>
-      <button class="chip active" data-lanepal="0">White</button>
-      <button class="chip" data-lanepal="1">Amber</button>
+      <button class="chip active" data-lanepal="1">Amber</button>
       <button class="chip" data-lanepal="2">Cyan</button>
     </div>
     <div class="slider-group" style="margin-top:6px;">
@@ -233,6 +235,11 @@
       <input type="checkbox" id="chk-traj" checked />
       <span>Trajectory &amp; Loop-Closure Arcs</span>
     </label>
+    <div class="meter-head" style="margin-top:6px">
+      <label for="trajectory-width">Trajectory Width</label>
+      <output class="mono accent-cyan" id="trajectory-value" for="trajectory-width">4 px</output>
+    </div>
+    <input type="range" class="ui-slider" id="trajectory-width" min="1" max="12" step="0.5" value="4" />
     <label class="toggle-row">
       <input type="checkbox" id="chk-ego" checked />
       <span>Show Sensor Vehicle / Rig</span>
@@ -247,6 +254,6 @@
     Dbl-Click: Set Pivot · Drag: Orbit · Right-Drag: Pan · WASD/QE: Fly · C: Cutaway · Space: Tour
   </div>
 
-  <script type="module" src="./app.js?v=mesh3"></script>
+  <script type="module" src="./app.js?v=trajectory4"></script>
 </body>
 </html>

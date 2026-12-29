@@ -28,7 +28,8 @@ All scenes are tiled into 64 m spatial chunks, baked with spatiotemporal SE(3) p
 - Toggle the mesh with **M** or the top-bar Mesh button. On lane maps this isolates the markings and restores the previous overlay settings when the mesh returns.
 - Progressive near-to-far parallel tile streaming with live transfer progress
 - Semantic filtering, Epistemic Confidence, Normal, Height, Clay, PCA-RGB, 24-Cluster, and TTA A/B views
-- HD LiDAR intensity lane-marking overlay (`White` / `Amber` / `Cyan`, cutoff & mark width controls)
+- HD LiDAR intensity lane-marking overlay (Amber by default, optional Cyan, cutoff and mark width controls)
+- Adjustable trajectory width from 1 to 12 screen pixels, defaulting to 4 under Display Options
 - See-Through shell cutaway (`C`), Z-slice ceiling cut, trajectory & loop-closure arcs
 - Tour Drive playback (`Follow` / `Inside` / `Orbit` / `Top` cameras with persistent zoom)
 - Desktop & tablet touch/stylus support (double-click/double-tap surface pivot, pinch-zoom, collapsible drawers, fullscreen)
