@@ -96,9 +96,9 @@ const meshMaterial = new THREE.ShaderMaterial({
     attribute float aFeat;
     varying vec3 vNormal;
     varying vec3 vWorldPos;
-    varying float vSem;
+    flat varying float vSem;
     varying float vConf;
-    varying float vFeat;
+    flat varying float vFeat;
     void main() {
       vNormal = normalize(normal);
       vWorldPos = position;
@@ -120,9 +120,9 @@ const meshMaterial = new THREE.ShaderMaterial({
     uniform float uAsphaltContrast;
     varying vec3 vNormal;
     varying vec3 vWorldPos;
-    varying float vSem;
+    flat varying float vSem;
     varying float vConf;
-    varying float vFeat;
+    flat varying float vFeat;
 
     vec3 viridis(float x) {
       x = clamp(x, 0.0, 1.0);
@@ -480,6 +480,7 @@ function fmtNum(n) {
   return String(n);
 }
 
+let updateDetail = null;
 const previews = new Map();
 
 function removePreview(index) {
@@ -490,30 +491,158 @@ function removePreview(index) {
   previews.delete(index);
 }
 
-async function fetchPreview(base, signal) {
-  const response = await fetch(base + "/preview-v1.bin", { signal, priority: "high" });
-  if (!response.ok) throw new Error("Preview HTTP " + response.status);
+async function readBinary(url, signal, priority = "auto", progress) {
+  const response = await fetch(url, { signal, priority });
+  if (!response.ok) throw new Error(url + " HTTP " + response.status);
+  if (progress && response.body) {
+    let bytes = 0;
+    const meter = new TransformStream({
+      transform(chunk, controller) {
+        bytes += chunk.byteLength;
+        if (!signal.aborted) progress(bytes);
+        controller.enqueue(chunk);
+      }
+    });
+    return gunzipArrayBuffer(await new Response(response.body.pipeThrough(meter)).arrayBuffer());
+  }
   return gunzipArrayBuffer(await response.arrayBuffer());
 }
 
-function showPreview(buffer, tiles, finished) {
-  // Length-prefixed UMSH blocks follow manifest order.
-  const view = new DataView(buffer);
-  let offset = 0;
-  for (let i = 0; i < tiles.length; i++) {
-    const size = view.getUint32(offset, true);
-    offset += 4;
-    if (size && !finished.has(i)) {
-      const geometry = decodeUmsh02(buffer.slice(offset, offset + size));
-      const mesh = new THREE.Mesh(geometry, meshMaterial);
-      previews.set(i, mesh);
-      meshGroup.add(mesh);
-    }
-    offset += size;
+function setLanes(buffer) {
+  const points = new THREE.Points(decodeUlan01(buffer), laneMat);
+  points.renderOrder = 3;
+  for (const old of [...laneGroup.children]) {
+    laneGroup.remove(old);
+    old.geometry.dispose();
   }
+  laneGroup.visible = laneEnabled;
+  laneGroup.add(points);
 }
 
+function showOverview(buffer, manifest, withLanes) {
+  const view = new DataView(buffer);
+  let offset = 0;
+  function block() {
+    const size = view.getUint32(offset, true);
+    offset += 4;
+    if (offset + size > buffer.byteLength) throw new Error("Incomplete overview");
+    offset += size;
+    return size ? buffer.slice(offset - size, offset) : null;
+  }
+  manifest.tiles.forEach((_, i) => {
+    const raw = block();
+    if (!raw) return;
+    const mesh = new THREE.Mesh(decodeUmsh02(raw), meshMaterial);
+    removePreview(i);
+    previews.set(i, mesh);
+    meshGroup.add(mesh);
+  });
+  if (withLanes && manifest.has_lanes) setLanes(block());
+}
+
+// Prioritize nearby surfaces in the current frustum. Re-evaluate after every
+// request so a camera jump never queues the rest of the old view.
+function detailStream(base, manifest, signal, fallback) {
+  const { tiles, voxel_size: voxel } = manifest;
+  const spheres = tiles.map(t => new THREE.Sphere(new THREE.Vector3(t.cx, t.cy, t.cz), t.rad));
+  const frustum = new THREE.Frustum();
+  const matrix = new THREE.Matrix4();
+  const complete = new Set();
+  const pending = new Set();
+  const retry = new Map();
+  const lanes = tiles.length;
+  let next = 0;
+  let bytes = 0;
+
+  async function load(i) {
+    pending.add(i);
+    try {
+      const file = i === lanes ? manifest.lanes_file : tiles[i].file;
+      const raw = await readBinary(base + "/" + file, signal);
+      if (signal.aborted) return;
+      if (i === lanes) {
+        setLanes(raw);
+        bytes += manifest.lanes_gz_bytes;
+      } else {
+        const mesh = new THREE.Mesh(decodeUmsh02(raw), meshMaterial);
+        removePreview(i);
+        meshGroup.add(mesh);
+        loadedMeshes.push(mesh);
+        bytes += tiles[i].gz_bytes;
+      }
+      complete.add(i);
+      retry.delete(i);
+    } catch (err) {
+      if (signal.aborted) return;
+      retry.set(i, performance.now() + 10000);
+      console.warn("Detail unavailable, retrying later", err);
+    } finally {
+      pending.delete(i);
+      next = 0;
+    }
+  }
+
+  return now => {
+    if (now < next || signal.aborted) return;
+    next = now + 150;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const distance = camera.position.distanceTo(controls.target);
+    const close = distance < voxel * 400 || camMode === "inside" || camMode === "follow";
+    const queue = [];
+    function request(i, rank) {
+      if (!complete.has(i) && !pending.has(i) && !(retry.get(i) > now)) queue.push({ i, rank });
+    }
+    if (fallback || close) {
+      spheres.forEach((s, i) => {
+        const d = s.distanceToPoint(camera.position);
+        if (fallback || (d < voxel * 340 && frustum.intersectsSphere(s))) {
+          request(i, d + 0.5 * s.center.distanceTo(controls.target));
+        }
+      });
+      if (manifest.has_lanes && laneEnabled) request(lanes, voxel * 220);
+    }
+    queue.sort((a, b) => a.rank - b.rank);
+    for (const { i } of queue) {
+      if (pending.size >= 4) break;
+      load(i);
+    }
+    const busy = pending.size > 0;
+    if (fallback) {
+      const pct = Math.round(100 * loadedMeshes.length / tiles.length);
+      barStream.style.width = valStreamPct.textContent = pct + "%";
+    }
+    const note = retry.size ? "Retrying detail" : busy ? "Adding detail" : "Detail ready";
+    const label = bytes || busy || retry.size ? note + " · " + (bytes / 1048576).toFixed(2) + " MB extra" : "Overview ready · zoom for detail";
+    if (valStreamMeta.textContent !== label) {
+      valStreamMeta.textContent = label;
+      setStatus(busy ? "REFINING…" : retry.size ? "PARTIAL" : "READY", busy || retry.size ? "loading" : "ready");
+    }
+  };
+}
+
+// Warm small previews only on fast desktop connections, one map at a time.
+async function warmMaps(signal) {
+  const net = navigator.connection;
+  if (IS_TOUCH_DEVICE || net?.saveData || (net?.effectiveType && net.effectiveType !== "4g")) return;
+  for (const d of catalog) {
+    if (d.id === activeDatasetId || warmed.has(d.id)) continue;
+    await new Promise(resolve => setTimeout(resolve, 350));
+    if (signal.aborted || document.hidden || camMode !== "orbit") return;
+    try {
+      await Promise.all(["manifest.json", "quick-v2.bin"].map(async file => {
+        const res = await fetch("./data/" + d.id + "/" + file, { signal, priority: "low" });
+        if (!res.ok) throw new Error("Preview not cached");
+        await res.arrayBuffer();
+      }));
+      warmed.add(d.id);
+    } catch { return; }
+  }
+}
+const warmed = new Set();
+
 function clearScene() {
+  updateDetail = null;
   for (const index of previews.keys()) removePreview(index);
   dsClsCountsTta.fill(0);
   dsClsCountsRaw.fill(0);
@@ -669,6 +798,7 @@ async function loadDataset(dsId) {
   const abort = new AbortController();
   activeAbort = abort;
   activeDatasetId = dsId;
+  activeManifest = null;
   tourPlaying = false;
   tourProgress = 0;
   btnTour.textContent = "▶ Tour Drive";
@@ -680,10 +810,10 @@ async function loadDataset(dsId) {
   valStreamPct.textContent = "0%";
   valStreamMeta.textContent = `Opening data/${dsId}/manifest.json …`;
 
-  const t0 = performance.now();
+
   try {
     const base = `./data/${dsId}`;
-    const preview = fetchPreview(base, abort.signal).catch(err => {
+    const preview = readBinary(base + "/quick-v2.bin", abort.signal, "high").catch(err => {
       if (!abort.signal.aborted) console.warn("Preview unavailable", err);
       return null;
     });
@@ -710,7 +840,7 @@ async function loadDataset(dsId) {
     document.getElementById("stat-tiles").textContent = `${st.num_tiles} · ${manifest.voxel_size.toFixed(2)}m`;
     document.getElementById("stat-loops").textContent = `${st.num_loops} loops · ${fmtNum(st.lane_pts)}`;
     topMeta.textContent = `${manifest.title} · ${manifest.sensor}`;
-    topRatio.textContent = `${st.gz_total_mb.toFixed(1)} MB (${st.compression_ratio.toFixed(0)}× smaller)`;
+
     laneStatEl.textContent = manifest.has_lanes ? `${fmtNum(st.lane_pts)} pts` : "No intensity";
 
     buildTrajAndLoops(manifest);
@@ -718,91 +848,49 @@ async function loadDataset(dsId) {
     setCamMode("orbit", false);
     updateEgoFromTour(false);
 
-    const tiles = manifest.tiles || [];
-    const finished = new Set();
-    setStatus("STREAMING…", "loading");
-    valStreamMeta.textContent = "Loading map…";
-    const firstView = preview.then(buffer => {
-      if (!buffer || abort.signal.aborted || finished.size === tiles.length) return;
-      showPreview(buffer, tiles, finished);
-      if (previews.size) {
-        setStatus("REFINING…", "loading");
-        if (!finished.size) valStreamMeta.textContent = "Preview · loading full resolution…";
-      }
-    }).catch(err => console.warn("Skipping damaged preview", err));
-
-    // Reserve bandwidth for the overview, but never block detail on a stalled preview.
-    await Promise.race([firstView, new Promise(resolve => setTimeout(resolve, 1800))]);
-    if (abort.signal.aborted) return;
-
-    // Parallel HD lane fetch
-    const lanePromise = (manifest.has_lanes && manifest.lanes_file)
-      ? (async () => {
-          const lr = await fetch(`${base}/${manifest.lanes_file}`, { signal: abort.signal, priority: "low" });
-          if (!lr.ok) return;
-          const gz = await lr.arrayBuffer();
-          const raw = await gunzipArrayBuffer(gz);
-          if (abort.signal.aborted) return;
-          const lg = decodeUlan01(raw);
-          const pts = new THREE.Points(lg, laneMat);
-          pts.renderOrder = 3;
-          pts.visible = laneEnabled;
-          laneGroup.add(pts);
-        })()
-      : Promise.resolve();
-
-    // Progressive 6-worker concurrent near-to-far tile stream
-    let nextIdx = 0;
-    let doneTiles = 0;
-    let doneBytes = 0;
-    const totalBytes = Math.max(1, tiles.reduce((a, t) => a + t.gz_bytes, 0) + (manifest.lanes_gz_bytes || 0));
-
-    async function worker() {
-      while (nextIdx < tiles.length && !abort.signal.aborted) {
-        const ti = nextIdx++;
-        const tile = tiles[ti];
-        const tr = await fetch(`${base}/${tile.file}`, { signal: abort.signal, priority: "low" });
-        if (!tr.ok) throw new Error(`Tile ${tile.file} HTTP ${tr.status}`);
-        const gz = await tr.arrayBuffer();
-        const raw = await gunzipArrayBuffer(gz);
-        if (abort.signal.aborted) return;
-        const geom = decodeUmsh02(raw);
-        const semArr = geom.attributes.aSem.array;
-        const featArr = geom.attributes.aFeat.array;
-        for (let vi = 0; vi < semArr.length; vi++) {
-          const tc = semArr[vi] & 7;
-          if (tc < 7) dsClsCountsTta[tc]++;
-          const ft = featArr[vi];
-          const rc = (ft & 0x8000) ? ((ft >> 12) & 7) : tc;
-          if (rc < 7) dsClsCountsRaw[rc]++;
-        }
-        updateSemanticBarChart();
-        const mesh = new THREE.Mesh(geom, meshMaterial);
-        mesh.frustumCulled = true;
-        finished.add(ti);
-        removePreview(ti);
-        meshGroup.add(mesh);
-        loadedMeshes.push(mesh);
-
-        doneTiles++;
-        doneBytes += tile.gz_bytes;
-        const pct = Math.min(100, Math.round((doneTiles / Math.max(1, tiles.length)) * 100));
-        const elapsed = (performance.now() - t0) / 1000.0;
-        barStream.style.width = `${pct}%`;
-        valStreamPct.textContent = `${pct}%`;
-        valStreamMeta.textContent = `Tiles ${doneTiles}/${tiles.length} · ${(doneBytes / (1024 * 1024)).toFixed(2)}/${(totalBytes / (1024 * 1024)).toFixed(2)} MB gz · ${elapsed.toFixed(2)}s`;
-      }
+    const info = catalog.find(d => d.id === dsId).overview;
+    dsClsCountsTta.set(info.counts[0]);
+    dsClsCountsRaw.set(info.counts[1]);
+    updateSemanticBarChart();
+    const total = info.quick + info.size;
+    topRatio.textContent = (total / 1048576).toFixed(1) + " MB overview";
+    let received = 0;
+    function progress(bytes) {
+      received = Math.max(received, bytes);
+      const pct = Math.min(99, Math.round(100 * received / total));
+      barStream.style.width = valStreamPct.textContent = pct + "%";
     }
-
-    const workers = Array.from({ length: Math.min(6, tiles.length) }, () => worker());
-    await Promise.all([...workers, lanePromise]);
+    setStatus("STREAMING…", "loading");
+    valStreamMeta.textContent = "Loading overview…";
+    let settled = false;
+    const firstView = preview.then(buffer => {
+      if (!buffer || settled || abort.signal.aborted) return;
+      showOverview(buffer, manifest, false);
+      progress(info.quick);
+      setStatus("REFINING…", "loading");
+    }).catch(err => console.warn("Skipping damaged preview", err));
+    await Promise.race([firstView, new Promise(resolve => setTimeout(resolve, 1200))]);
     if (abort.signal.aborted) return;
-
-    const elapsed = (performance.now() - t0) / 1000.0;
-    barStream.style.width = "100%";
-    valStreamPct.textContent = "100%";
-    valStreamMeta.textContent = `Loaded ${tiles.length} tiles · ${st.gz_total_mb.toFixed(2)} MB gz (${st.compression_ratio.toFixed(1)}× saved) in ${elapsed.toFixed(2)}s`;
-    setStatus("READY", "ready");
+    let fallback = false;
+    try {
+      const buffer = await readBinary(base + "/overview-v2.bin", abort.signal, "high",
+        bytes => progress(info.quick + bytes));
+      if (abort.signal.aborted) return;
+      showOverview(buffer, manifest, true);
+    } catch (err) {
+      if (abort.signal.aborted) return;
+      console.warn("Falling back to original tiles", err);
+      fallback = true;
+      await firstView;
+      if (abort.signal.aborted) return;
+    }
+    settled = true;
+    updateDetail = detailStream(base, manifest, abort.signal, fallback);
+    if (!fallback) {
+      barStream.style.width = valStreamPct.textContent = "100%";
+      setStatus("READY", "ready");
+      warmMaps(abort.signal);
+    }
   } catch (err) {
     if (abort.signal.aborted) return;
     abort.abort();
@@ -934,7 +1022,7 @@ function applyPivotAt(cx, cy) {
   _ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
   _ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
   _raycaster.setFromCamera(_ndc, camera);
-  const hits = _raycaster.intersectObjects(loadedMeshes, false);
+  const hits = _raycaster.intersectObjects(meshGroup.children, false);
   const meshHit = hits.length > 0 ? hits[0] : null;
   const laneHit = pickLanePoint(_raycaster.ray);
   let chosen = null;
@@ -1146,7 +1234,7 @@ function animate() {
   emaFps = emaFps * 0.9 + Math.min(120, 1 / rawDt) * 0.1;
   if (now - fpsHudT > 400) {
     fpsHudT = now;
-    document.getElementById("stat-fps").textContent = `${emaFps.toFixed(0)} FPS (${loadedMeshes.length} tiles)`;
+    document.getElementById("stat-fps").textContent = `${emaFps.toFixed(0)} FPS (${meshGroup.children.length} tiles)`;
   }
 
   if (tourPlaying && activeManifest?.trajectory?.length > 1) {
@@ -1208,13 +1296,14 @@ function animate() {
   }
 
   controls.update();
+  updateDetail?.(now);
   renderer.render(scene, camera);
 }
 
 // --- Boot: Load Catalog & Auto-Open First Map ---
 async function boot() {
   try {
-    const r = await fetch("./data/catalog.json");
+    const r = await fetch("./data/catalog.json?v=lod2");
     const cat = await r.json();
     catalog = cat.datasets || [];
     mapListEl.innerHTML = "";
@@ -1230,7 +1319,7 @@ async function boot() {
       btn.innerHTML = `
         <div class="map-head">
           <span class="map-title">${d.title}</span>
-          <span class="map-gz mono">${d.stats.gz_total_mb.toFixed(1)} MB</span>
+          <span class="map-gz mono">${((d.overview.size + d.overview.quick) / 1048576).toFixed(1)} MB</span>
         </div>
         <div class="map-meta">
           <span>${fmtNum(d.stats.num_tris)} tris · ${d.stats.compression_ratio.toFixed(0)}×</span>
@@ -1240,9 +1329,9 @@ async function boot() {
       // Warm only the small overview on desktop hover, never the full tiles.
       let warmTimer;
       btn.addEventListener("pointerenter", e => {
-        if (e.pointerType !== "mouse" || d.id === activeDatasetId || navigator.connection?.saveData) return;
+        if (warmed.has(d.id) || e.pointerType !== "mouse" || d.id === activeDatasetId || navigator.connection?.saveData) return;
         warmTimer = setTimeout(() => {
-          for (const file of ["manifest.json", "preview-v1.bin"]) {
+          for (const file of ["manifest.json", "quick-v2.bin"]) {
             fetch(`./data/${d.id}/${file}`, { priority: "low" })
               .then(response => response.arrayBuffer()).catch(() => {});
           }

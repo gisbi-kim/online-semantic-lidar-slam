@@ -8,11 +8,11 @@
   <meta name="theme-color" content="#070b14" />
   <title>Online Semantic LiDAR SLAM · Interactive 3D Showcase</title>
   <link rel="stylesheet" href="./style.css?v=20261229_bar1" />
-  <link rel="preload" as="fetch" crossorigin href="./data/catalog.json" />
+  <link rel="preload" as="fetch" crossorigin href="./data/catalog.json?v=lod2" />
   <script>
     const initialMap = new URLSearchParams(location.search).get("map") || "kitti_06";
     if (/^[a-z0-9_]+$/.test(initialMap)) {
-      for (const file of ["manifest.json", "preview-v1.bin"]) {
+      for (const file of ["manifest.json", "quick-v2.bin"]) {
         const link = document.createElement("link");
         link.rel = "preload";
         link.as = "fetch";
@@ -32,6 +32,9 @@
   </script>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js" />
+  <link rel="modulepreload" href="./app.js?v=lod2" />
+  <link rel="modulepreload" href="./kitti_wagon.js" />
+  <link rel="modulepreload" href="./mulran_car.js" />
 </head>
 <body>
   <div id="canvas-wrap"></div>
@@ -61,7 +64,7 @@
 
     <div class="card progress-card">
       <div class="meter-head">
-        <span class="card-title" style="margin:0;">PROGRESSIVE STREAM</span>
+        <span class="card-title" style="margin:0;">MAP OVERVIEW</span>
         <span class="mono accent-cyan" id="val-stream-pct">0%</span>
       </div>
       <div class="meter-track" style="margin-top:6px;">
@@ -75,11 +78,11 @@
 
     <div class="divider"></div>
     <div class="card" style="margin-bottom:8px;">
-      <div class="card-title">COMPRESSION &amp; GEOMETRY</div>
+      <div class="card-title">SOURCE GEOMETRY</div>
       <div class="stats-grid">
         <div class="stat-box">
           <div class="stat-val accent-cyan" id="stat-gz">—</div>
-          <div class="stat-lbl">Transfer (gz)</div>
+          <div class="stat-lbl">Full map (gz)</div>
         </div>
         <div class="stat-box">
           <div class="stat-val accent-emerald" id="stat-ratio">—</div>
@@ -243,6 +246,6 @@
     Dbl-Click: Set Pivot · Drag: Orbit · Right-Drag: Pan · WASD/QE: Fly · C: Cutaway · Space: Tour
   </div>
 
-  <script type="module" src="./app.js?v=preview2"></script>
+  <script type="module" src="./app.js?v=lod2"></script>
 </body>
 </html>

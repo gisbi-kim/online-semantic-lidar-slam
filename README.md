@@ -4,7 +4,7 @@ Interactive, zero-backend WebGL2 showcase displaying compressed 3D semantic, fea
 
 **Live Demo:** https://gisbi-kim.github.io/online-semantic-lidar-slam/
 
-## Included Maps (Compressed Progressive Streaming)
+## Full-resolution source maps
 
 | Sequence | Triangles | Welded Verts | Raw GPU VBO | Transfer (`gz`) | Ratio | Tiles (Max) | PGO Loops | HD Lanes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -34,4 +34,6 @@ All scenes are tiled into 64 m spatial chunks, baked with spatiotemporal SE(3) p
 
 ## Fast first view
 
-Run `python build_previews.py` with NumPy installed after exporting tiles or changing their order. Each preview is a gzip stream of length-prefixed UMSH blocks in manifest order. Bump the preview filename in the builder, index.html and app.js when replacing cached data. The viewer replaces each approximate mesh with its original tile. Semantic statistics and picking use original tiles only.
+Run `python build_previews.py` with NumPy installed after exporting tiles or changing their order. Each map has a quick mesh followed by a more detailed overview. Both gzip streams contain length-prefixed UMSH blocks in manifest order. Where available the overview also contains a downsampled ULAN block. Shared cluster centers align neighboring tiles. Update asset versions in the builder, index.html and app.js when replacing cached data.
+
+The overview meter covers both bundles. Semantic percentages come from the original vertices and picking uses the visible geometry. Zooming in or driving streams nearby original tiles and full lane markings on demand. A long tour can eventually load the full map. Desktop browsers may cache other quick meshes while idle.
