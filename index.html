@@ -36,7 +36,7 @@
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineMaterial.js" />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineGeometry.js" />
   <link rel="modulepreload" href="./pgo.js?v=live1" />
-  <link rel="modulepreload" href="./app.js?v=pgolive1" />
+  <link rel="modulepreload" href="./app.js?v=touryaw1" />
   <link rel="modulepreload" href="./kitti_wagon.js" />
   <link rel="modulepreload" href="./mulran_car.js" />
 </head>
@@ -149,7 +149,7 @@
     <div class="section-label">Camera Mode (WASD / Q / E · Zoom Kept)</div>
     <div class="chip-row" id="cam-row">
       <button class="chip active" data-cam="orbit">Orbit</button>
-      <button class="chip" data-cam="follow">Follow</button>
+      <button class="chip" data-cam="follow" title="Follow heading · drag to change viewing angle · click again to recenter">Follow</button>
       <button class="chip" data-cam="inside">Inside</button>
       <button class="chip" data-cam="top">Top</button>
     </div>
@@ -255,6 +255,6 @@
     Dbl-Click: Set Pivot · Drag: Orbit · Right-Drag: Pan · WASD/QE: Fly · C: Cutaway · Space: Tour
   </div>
 
-  <script type="module" src="./app.js?v=pgolive1"></script>
+  <script type="module" src="./app.js?v=touryaw1"></script>
 </body>
 </html>

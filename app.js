@@ -454,7 +454,7 @@ const heldKeys = new Set();
 const egoPos = new THREE.Vector3();
 const egoFwd = new THREE.Vector3(1, 0, 0);
 const followAnchor = new THREE.Vector3();
-let followAnchorInit = false;
+let followYaw = 0;
 
 // --- UI Refs ---
 const statusDot = document.getElementById("status-dot");
@@ -803,11 +803,11 @@ function snapCameraToMode(mode) {
   if (tr.length === 0) return;
   if (mode === "follow") {
     followAnchor.set(egoPos.x + egoFwd.x * 6.0, egoPos.y + egoFwd.y * 6.0, egoPos.z + 1.0);
-    followAnchorInit = true;
+    followYaw = egoGroup.rotation.z;
     controls.target.copy(followAnchor);
     camera.position.set(
-      egoPos.x - egoFwd.x * 24.0 + egoFwd.y * 9.0,
-      egoPos.y - egoFwd.y * 24.0 - egoFwd.x * 9.0,
+      egoPos.x - egoFwd.x * 24.0,
+      egoPos.y - egoFwd.y * 24.0,
       egoPos.z + 16.0
     );
   } else if (mode === "inside") {
@@ -852,7 +852,6 @@ async function loadDataset(dsId) {
   tourPlaying = false;
   tourProgress = 0;
   btnTour.textContent = "▶ Tour Drive";
-  followAnchorInit = false;
   highlightActiveMapCard();
   clearScene();
   setStatus("FETCHING MANIFEST…", "loading");
@@ -1297,7 +1296,7 @@ let prevT = performance.now();
 let emaFps = 60.0;
 let fpsHudT = 0;
 const _flyF = new THREE.Vector3(), _flyR = new THREE.Vector3(), _flyD = new THREE.Vector3();
-const _desEye = new THREE.Vector3(), _desTgt = new THREE.Vector3(), _camDel = new THREE.Vector3();
+const _desEye = new THREE.Vector3(), _desTgt = new THREE.Vector3();
 
 function animate() {
   requestAnimationFrame(animate);
@@ -1350,11 +1349,16 @@ function animate() {
   } else if (activeManifest?.trajectory?.length > 0) {
     if (camMode === "follow") {
       _desTgt.set(egoPos.x + egoFwd.x * 6.0, egoPos.y + egoFwd.y * 6.0, egoPos.z + 1.0);
-      if (!followAnchorInit) { followAnchor.copy(_desTgt); followAnchorInit = true; }
-      _camDel.subVectors(_desTgt, followAnchor).multiplyScalar(1.0 - Math.exp(-9.0 * dt));
-      followAnchor.add(_camDel);
-      controls.target.add(_camDel);
-      camera.position.add(_camDel);
+      // Carry the user's orbit and pan in the vehicle frame, including across ±pi.
+      const blend = 1 - Math.exp(-9 * dt);
+      const delta = egoGroup.rotation.z - followYaw;
+      const turn = Math.atan2(Math.sin(delta), Math.cos(delta)) * blend;
+      followYaw += turn;
+      controls.target.sub(followAnchor).applyAxisAngle(camera.up, turn);
+      camera.position.sub(followAnchor).applyAxisAngle(camera.up, turn);
+      followAnchor.lerp(_desTgt, blend);
+      controls.target.add(followAnchor);
+      camera.position.add(followAnchor);
     } else if (camMode === "inside" && !userInteracting) {
       const a = 1.0 - Math.exp(-10.0 * dt);
       _desEye.set(egoPos.x - egoFwd.x * insideDist, egoPos.y - egoFwd.y * insideDist, egoPos.z + insideHeight);
