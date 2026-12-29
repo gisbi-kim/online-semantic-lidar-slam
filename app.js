@@ -480,7 +480,41 @@ function fmtNum(n) {
   return String(n);
 }
 
+const previews = new Map();
+
+function removePreview(index) {
+  const mesh = previews.get(index);
+  if (!mesh) return;
+  meshGroup.remove(mesh);
+  mesh.geometry.dispose();
+  previews.delete(index);
+}
+
+async function fetchPreview(base, signal) {
+  const response = await fetch(base + "/preview-v1.bin", { signal, priority: "high" });
+  if (!response.ok) throw new Error("Preview HTTP " + response.status);
+  return gunzipArrayBuffer(await response.arrayBuffer());
+}
+
+function showPreview(buffer, tiles, finished) {
+  // Length-prefixed UMSH blocks follow manifest order.
+  const view = new DataView(buffer);
+  let offset = 0;
+  for (let i = 0; i < tiles.length; i++) {
+    const size = view.getUint32(offset, true);
+    offset += 4;
+    if (size && !finished.has(i)) {
+      const geometry = decodeUmsh02(buffer.slice(offset, offset + size));
+      const mesh = new THREE.Mesh(geometry, meshMaterial);
+      previews.set(i, mesh);
+      meshGroup.add(mesh);
+    }
+    offset += size;
+  }
+}
+
 function clearScene() {
+  for (const index of previews.keys()) removePreview(index);
   dsClsCountsTta.fill(0);
   dsClsCountsRaw.fill(0);
   updateSemanticBarChart();
@@ -649,6 +683,10 @@ async function loadDataset(dsId) {
   const t0 = performance.now();
   try {
     const base = `./data/${dsId}`;
+    const preview = fetchPreview(base, abort.signal).catch(err => {
+      if (!abort.signal.aborted) console.warn("Preview unavailable", err);
+      return null;
+    });
     const res = await fetch(`${base}/manifest.json`, { signal: abort.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const manifest = await res.json();
@@ -680,10 +718,20 @@ async function loadDataset(dsId) {
     setCamMode("orbit", false);
     updateEgoFromTour(false);
 
+    const tiles = manifest.tiles || [];
+    const finished = new Set();
+    setStatus("STREAMING…", "loading");
+    valStreamMeta.textContent = "Loading map…";
+    preview.then(buffer => {
+      if (!buffer || abort.signal.aborted || finished.size === tiles.length) return;
+      showPreview(buffer, tiles, finished);
+      if (previews.size) setStatus("REFINING…", "loading");
+    }).catch(err => console.warn("Skipping damaged preview", err));
+
     // Parallel HD lane fetch
     const lanePromise = (manifest.has_lanes && manifest.lanes_file)
       ? (async () => {
-          const lr = await fetch(`${base}/${manifest.lanes_file}`, { signal: abort.signal });
+          const lr = await fetch(`${base}/${manifest.lanes_file}`, { signal: abort.signal, priority: "low" });
           if (!lr.ok) return;
           const gz = await lr.arrayBuffer();
           const raw = await gunzipArrayBuffer(gz);
@@ -697,7 +745,6 @@ async function loadDataset(dsId) {
       : Promise.resolve();
 
     // Progressive 6-worker concurrent near-to-far tile stream
-    const tiles = manifest.tiles || [];
     let nextIdx = 0;
     let doneTiles = 0;
     let doneBytes = 0;
@@ -707,7 +754,7 @@ async function loadDataset(dsId) {
       while (nextIdx < tiles.length && !abort.signal.aborted) {
         const ti = nextIdx++;
         const tile = tiles[ti];
-        const tr = await fetch(`${base}/${tile.file}`, { signal: abort.signal });
+        const tr = await fetch(`${base}/${tile.file}`, { signal: abort.signal, priority: "low" });
         if (!tr.ok) throw new Error(`Tile ${tile.file} HTTP ${tr.status}`);
         const gz = await tr.arrayBuffer();
         const raw = await gunzipArrayBuffer(gz);
@@ -725,6 +772,8 @@ async function loadDataset(dsId) {
         updateSemanticBarChart();
         const mesh = new THREE.Mesh(geom, meshMaterial);
         mesh.frustumCulled = true;
+        finished.add(ti);
+        removePreview(ti);
         meshGroup.add(mesh);
         loadedMeshes.push(mesh);
 
@@ -748,7 +797,8 @@ async function loadDataset(dsId) {
     valStreamMeta.textContent = `Loaded ${tiles.length} tiles · ${st.gz_total_mb.toFixed(2)} MB gz (${st.compression_ratio.toFixed(1)}× saved) in ${elapsed.toFixed(2)}s`;
     setStatus("READY", "ready");
   } catch (err) {
-    if (err.name === "AbortError") return;
+    if (abort.signal.aborted) return;
+    abort.abort();
     console.error(err);
     setStatus("LOAD ERROR", "err");
     valStreamMeta.textContent = `Error: ${err.message}`;

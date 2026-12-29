@@ -8,6 +8,20 @@
   <meta name="theme-color" content="#070b14" />
   <title>Online Semantic LiDAR SLAM · Interactive 3D Showcase</title>
   <link rel="stylesheet" href="./style.css?v=20261229_bar1" />
+  <link rel="preload" as="fetch" crossorigin href="./data/catalog.json" />
+  <script>
+    const initialMap = new URLSearchParams(location.search).get("map") || "kitti_06";
+    if (/^[a-z0-9_]+$/.test(initialMap)) {
+      for (const file of ["manifest.json", "preview-v1.bin"]) {
+        const link = document.createElement("link");
+        link.rel = "preload";
+        link.as = "fetch";
+        link.crossOrigin = "anonymous";
+        link.href = "./data/" + initialMap + "/" + file;
+        document.head.append(link);
+      }
+    }
+  </script>
   <script type="importmap">
     {
       "imports": {
@@ -16,6 +30,8 @@
       }
     }
   </script>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js" />
 </head>
 <body>
   <div id="canvas-wrap"></div>
@@ -227,6 +243,6 @@
     Dbl-Click: Set Pivot · Drag: Orbit · Right-Drag: Pan · WASD/QE: Fly · C: Cutaway · Space: Tour
   </div>
 
-  <script type="module" src="./app.js?v=20261229_bar1"></script>
+  <script type="module" src="./app.js?v=preview1"></script>
 </body>
 </html>

@@ -31,3 +31,7 @@ All scenes are tiled into 64 m spatial chunks, baked with spatiotemporal SE(3) p
 - See-Through shell cutaway (`C`), Z-slice ceiling cut, trajectory & loop-closure arcs
 - Tour Drive playback (`Follow` / `Inside` / `Orbit` / `Top` cameras with persistent zoom)
 - Desktop & tablet touch/stylus support (double-click/double-tap surface pivot, pinch-zoom, collapsible drawers, fullscreen)
+
+## Fast first view
+
+Run `python build_previews.py` with NumPy installed after exporting tiles or changing their order. Each preview is a gzip stream of length-prefixed UMSH blocks in manifest order. Bump the preview filename in the builder, index.html and app.js when replacing cached data. The viewer replaces each approximate mesh with its original tile. Semantic statistics and picking use original tiles only.
