@@ -481,6 +481,9 @@ function fmtNum(n) {
 }
 
 function clearScene() {
+  dsClsCountsTta.fill(0);
+  dsClsCountsRaw.fill(0);
+  updateSemanticBarChart();
   for (const m of loadedMeshes) {
     meshGroup.remove(m);
     m.geometry.dispose();
@@ -710,6 +713,16 @@ async function loadDataset(dsId) {
         const raw = await gunzipArrayBuffer(gz);
         if (abort.signal.aborted) return;
         const geom = decodeUmsh02(raw);
+        const semArr = geom.attributes.aSem.array;
+        const featArr = geom.attributes.aFeat.array;
+        for (let vi = 0; vi < semArr.length; vi++) {
+          const tc = semArr[vi] & 7;
+          if (tc < 7) dsClsCountsTta[tc]++;
+          const ft = featArr[vi];
+          const rc = (ft & 0x8000) ? ((ft >> 12) & 7) : tc;
+          if (rc < 7) dsClsCountsRaw[rc]++;
+        }
+        updateSemanticBarChart();
         const mesh = new THREE.Mesh(geom, meshMaterial);
         mesh.frustumCulled = true;
         meshGroup.add(mesh);
@@ -742,18 +755,60 @@ async function loadDataset(dsId) {
   }
 }
 
-// --- Build Semantic Legend ---
+// --- Build Semantic Legend + 100% Stacked Occupancy Bar Chart ---
 const legendEl = document.getElementById("semantic-legend");
-SEM_CLASSES.forEach((c) => {
+const semStackBarEl = document.getElementById("sem-stack-bar");
+const dsClsCountsTta = new Float64Array(7);
+const dsClsCountsRaw = new Float64Array(7);
+const legPctEls = [];
+const legBarEls = [];
+const semStackSegEls = [];
+
+if (semStackBarEl) {
+  SEM_CLASSES.forEach((c) => {
+    const seg = document.createElement("div");
+    seg.className = "sem-stack-seg";
+    seg.style.width = "0%";
+    seg.style.background = c.hex;
+    seg.title = `${c.name}: 0.0%`;
+    semStackBarEl.appendChild(seg);
+    semStackSegEls.push(seg);
+  });
+}
+
+function updateSemanticBarChart() {
+  const arr = (meshMaterial.uniforms.uTtaMode.value === 0) ? dsClsCountsRaw : dsClsCountsTta;
+  let tot = 0;
+  for (let i = 0; i < 7; i++) tot += arr[i];
+  for (let i = 0; i < 7; i++) {
+    const p = tot > 0 ? (arr[i] * 100.0) / tot : 0.0;
+    if (legPctEls[i]) legPctEls[i].textContent = `${p.toFixed(1)}%`;
+    if (legBarEls[i]) legBarEls[i].style.width = `${p.toFixed(1)}%`;
+    if (semStackSegEls[i]) {
+      semStackSegEls[i].style.width = `${p.toFixed(2)}%`;
+      semStackSegEls[i].title = `${SEM_CLASSES[i].name}: ${p.toFixed(1)}%`;
+    }
+  }
+}
+
+SEM_CLASSES.forEach((c, i) => {
   const item = document.createElement("div");
   item.className = "leg-item";
-  item.innerHTML = `<div class="leg-left"><span class="swatch" style="background:${c.hex}"></span><span>${c.name}</span></div>`;
+  item.innerHTML = `
+    <div class="leg-top">
+      <div class="leg-left"><span class="swatch" style="background:${c.hex}"></span><span>${c.name}</span></div>
+      <span class="mono" style="font-size:10.4px;color:#cbd5e1" id="leg-pct-${c.id}">0.0%</span>
+    </div>
+    <div class="leg-bar-track"><div class="leg-bar-fill" id="leg-bar-${c.id}" style="width:0%;background:${c.hex}"></div></div>
+  `;
   item.addEventListener("click", () => {
     const next = classMaskUniform[c.id] > 0.5 ? 0.0 : 1.0;
     classMaskUniform[c.id] = next;
     item.classList.toggle("dim", next < 0.5);
   });
   legendEl.appendChild(item);
+  legPctEls[i] = document.getElementById(`leg-pct-${c.id}`);
+  legBarEls[i] = document.getElementById(`leg-bar-${c.id}`);
 });
 
 // --- CloudCompare Double-Click / Touch Double-Tap Surface Pivot Picker ---
@@ -922,6 +977,7 @@ document.getElementById("tta-row").addEventListener("click", (e) => {
     document.querySelectorAll("#shade-row .chip").forEach((x) => x.classList.toggle("active", Number(x.dataset.shade) === 0));
   }
   document.querySelectorAll("#tta-row .chip").forEach((x) => x.classList.toggle("active", x === b));
+  updateSemanticBarChart();
 });
 document.getElementById("lane-row").addEventListener("click", (e) => {
   const b = e.target.closest(".chip");
