@@ -780,15 +780,60 @@ pivotMarker.renderOrder = 25;
 }
 scene.add(pivotMarker);
 
+function pickLanePoint(ray) {
+  if (!laneEnabled || !laneGroup.visible || laneGroup.children.length === 0) return null;
+  const ptsObj = laneGroup.children[0];
+  const posAttr = ptsObj?.geometry?.attributes?.position;
+  const scAttr = ptsObj?.geometry?.attributes?.aScore;
+  if (!posAttr || !scAttr) return null;
+  const pos = posAttr.array;
+  const sc = scAttr.array;
+  const n = posAttr.count;
+  const laneCutByte = Math.round(laneMat.uniforms.uLaneCut.value * 255.0);
+  const clipZ = meshMaterial.uniforms.uClipZ.value;
+  const ox = ray.origin.x, oy = ray.origin.y, oz = ray.origin.z;
+  const dx = ray.direction.x, dy = ray.direction.y, dz = ray.direction.z;
+  const step = n > 300000 ? 2 : 1;
+  let bestAng = 0.032;
+  let bestDist = Infinity;
+  let hx = 0, hy = 0, hz = 0;
+  for (let i = 0; i < n; i += step) {
+    if (sc[i] < laneCutByte) continue;
+    const px = pos[i * 3];
+    const py = pos[i * 3 + 1];
+    const pz = pos[i * 3 + 2] + 0.08;
+    if (pz > clipZ) continue;
+    const vx = px - ox, vy = py - oy, vz = pz - oz;
+    const proj = vx * dx + vy * dy + vz * dz;
+    if (proj <= 0.2) continue;
+    const cx = vx - dx * proj, cy = vy - dy * proj, cz = vz - dz * proj;
+    const ang = Math.hypot(cx, cy, cz) / proj;
+    if (ang < bestAng || (ang < bestAng * 1.15 && proj < bestDist)) {
+      bestAng = ang;
+      bestDist = proj;
+      hx = px; hy = py; hz = pz;
+    }
+  }
+  return Number.isFinite(bestDist) ? { point: new THREE.Vector3(hx, hy, hz), dist: bestDist } : null;
+}
+
 function applyPivotAt(cx, cy) {
   const rect = renderer.domElement.getBoundingClientRect();
   _ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
   _ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
   _raycaster.setFromCamera(_ndc, camera);
   const hits = _raycaster.intersectObjects(loadedMeshes, false);
-  if (hits.length === 0) return;
+  const meshHit = hits.length > 0 ? hits[0] : null;
+  const laneHit = pickLanePoint(_raycaster.ray);
+  let chosen = null;
+  if (laneHit && (!meshHit || laneHit.dist <= meshHit.distance + 0.35)) {
+    chosen = laneHit.point;
+  } else if (meshHit) {
+    chosen = meshHit.point;
+  }
+  if (!chosen) return;
   if (camMode !== "orbit") setCamMode("orbit", false);
-  pivotTarget.copy(hits[0].point);
+  pivotTarget.copy(chosen);
   pivotGlide = true;
   pivotPulseAge = 0;
   pivotMarker.position.copy(pivotTarget);
