@@ -1,0 +1,6 @@
+tools/
+serve_local.py
+__pycache__/
+*.tmp
+*.pyc
+.DS_Store

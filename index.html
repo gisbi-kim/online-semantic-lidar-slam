@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#070b14" />
+  <title>Online Semantic LiDAR SLAM · Interactive 3D Showcase</title>
+  <link rel="stylesheet" href="./style.css?v=20261229_s2" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <!-- Floating Drawer Toggles (Desktop + Tablet) -->
+  <button id="btn-toggle-left" class="panel-fab fab-left active" type="button" title="Toggle Maps & Stats">☰ Maps</button>
+  <button id="btn-toggle-right" class="panel-fab fab-right active" type="button" title="Toggle Controls & Legend">⚙ Controls</button>
+
+  <!-- Top-Center Status & Stream Progress Pill -->
+  <header class="top-bar">
+    <div class="live-pill" id="status-pill">
+      <span class="pulse-dot" id="status-dot"></span>
+      <span id="status-text">LOADING…</span>
+    </div>
+    <div class="top-sep top-hide-narrow"></div>
+    <span class="top-meta top-hide-narrow" id="top-meta">UMSH02 · Native gzip WebGL2</span>
+    <div class="top-sep top-hide-narrow"></div>
+    <span class="mono top-ratio top-hide-narrow" id="top-ratio">—</span>
+    <button id="btn-fullscreen" class="top-icon-btn" type="button" title="Fullscreen">⛶</button>
+  </header>
+
+  <!-- Left Panel: Compressed Map Gallery + Streaming Progress + Compression Metrics + Tour Playback -->
+  <aside class="panel left-panel" id="left-panel">
+    <div class="eyebrow">ONLINE SEMANTIC LIDAR SLAM · REAL-TIME MAPPING RESULTS</div>
+    <h1 class="title">Online Semantic LiDAR SLAM</h1>
+    <p class="subtitle" id="ds-subtitle">Select a compressed mesh map to stream</p>
+
+    <div class="card progress-card">
+      <div class="meter-head">
+        <span class="card-title" style="margin:0;">PROGRESSIVE STREAM</span>
+        <span class="mono accent-cyan" id="val-stream-pct">0%</span>
+      </div>
+      <div class="meter-track" style="margin-top:6px;">
+        <div class="meter-fill cyan" id="bar-stream" style="width:0%"></div>
+      </div>
+      <div class="stream-meta mono" id="val-stream-meta">Waiting for catalog…</div>
+    </div>
+
+    <div class="section-label">Exported Maps</div>
+    <div class="map-list" id="map-list"></div>
+
+    <div class="divider"></div>
+    <div class="card" style="margin-bottom:8px;">
+      <div class="card-title">COMPRESSION &amp; GEOMETRY</div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-val accent-cyan" id="stat-gz">—</div>
+          <div class="stat-lbl">Transfer (gz)</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val accent-emerald" id="stat-ratio">—</div>
+          <div class="stat-lbl">Saved Ratio</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="stat-tris">—</div>
+          <div class="stat-lbl">Triangles</div>
+        </div>
+      </div>
+      <div class="kv-row" style="margin-top:8px;">
+        <span>Raw GPU VBO Equivalent</span>
+        <span class="mono" id="stat-raw">—</span>
+      </div>
+      <div class="kv-row">
+        <span>Welded Indexed Verts</span>
+        <span class="mono" id="stat-verts">—</span>
+      </div>
+      <div class="kv-row">
+        <span>Spatial Tiles / Voxel</span>
+        <span class="mono" id="stat-tiles">—</span>
+      </div>
+      <div class="kv-row">
+        <span>PGO Loops / HD Lanes</span>
+        <span class="mono accent-emerald" id="stat-loops">—</span>
+      </div>
+      <div class="kv-row">
+        <span>WebGL Frame Rate</span>
+        <span class="mono accent-amber" id="stat-fps">—</span>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:0;">
+      <div class="card-title">TOUR DRIVE PLAYBACK</div>
+      <div class="transport-row">
+        <button class="btn-primary" id="btn-tour" type="button">▶ Tour Drive</button>
+        <button class="btn-ghost" id="btn-reset-view" type="button">⌖ Fit Map</button>
+      </div>
+      <div class="meter-head">
+        <span>Progress</span>
+        <span class="mono accent-cyan" id="lbl-tour-pos">0 / 0</span>
+      </div>
+      <input id="sl-tour" type="range" min="0" max="1000" step="1" value="0" class="ui-slider" />
+      <div class="chip-row" id="speed-row" style="margin-top:6px;">
+        <button class="chip active" data-speed="1">1×</button>
+        <button class="chip" data-speed="2">2×</button>
+        <button class="chip" data-speed="4">4×</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Panel: Semantic Legend FIRST, Camera, Shading, TTA, HD Lanes, Cutaway -->
+  <aside class="panel right-panel" id="right-panel">
+    <div class="section-label">Semantic Classes (Click to Filter)</div>
+    <div class="legend" id="semantic-legend"></div>
+
+    <div class="divider"></div>
+    <div class="section-label">Camera Mode (WASD / Q / E · Zoom Kept)</div>
+    <div class="chip-row" id="cam-row">
+      <button class="chip active" data-cam="orbit">Orbit</button>
+      <button class="chip" data-cam="follow">Follow</button>
+      <button class="chip" data-cam="inside">Inside</button>
+      <button class="chip" data-cam="top">Top</button>
+    </div>
+
+    <div class="divider"></div>
+    <div class="section-label">Mesh Shading</div>
+    <div class="chip-row" id="shade-row">
+      <button class="chip active" data-shade="0">Semantic</button>
+      <button class="chip" data-shade="5" id="btn-shade-pca">PCA-RGB</button>
+      <button class="chip" data-shade="6" id="btn-shade-clu">Clusters</button>
+      <button class="chip" data-shade="4">Confidence</button>
+      <button class="chip" data-shade="2">Normal</button>
+      <button class="chip" data-shade="1">Height</button>
+      <button class="chip" data-shade="3">Clay</button>
+    </div>
+
+    <div class="section-label" style="margin-top:8px;">Feature-Cluster TTA (Zero-Shot A/B)</div>
+    <div class="chip-row" id="tta-row">
+      <button class="chip active" data-tta="1">TTA ON</button>
+      <button class="chip" data-tta="0">Raw Probe</button>
+      <button class="chip" data-tta="2">TTA Diff</button>
+    </div>
+
+    <div class="conf-legend" id="conf-legend" style="display:none;margin-top:7px;">
+      <div class="conf-pill"><span class="swatch" style="background:#33e09e"></span>Multi-View (≥85%)</div>
+      <div class="conf-pill"><span class="swatch" style="background:#47dbe6"></span>Single-View (67–85%)</div>
+      <div class="conf-pill"><span class="swatch" style="background:#5299ff"></span>Near PDE (35–67%)</div>
+      <div class="conf-pill"><span class="swatch" style="background:#ff9e38"></span>Wide PDE (&lt;35%)</div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="section-label" style="display:flex;justify-content:space-between;align-items:center;">
+      <span>HD Lane Map (LiDAR Intensity)</span>
+      <span class="mono accent-cyan" id="lane-stat" style="font-size:10px;font-weight:600;">—</span>
+    </div>
+    <div class="chip-row" id="lane-row">
+      <button class="chip active" data-lane="1">Lane ON</button>
+      <button class="chip" data-lane="0">OFF</button>
+      <button class="chip active" data-lanepal="0">White</button>
+      <button class="chip" data-lanepal="1">Amber</button>
+      <button class="chip" data-lanepal="2">Cyan</button>
+    </div>
+    <div class="slider-group" style="margin-top:6px;">
+      <div class="meter-head">
+        <span>Lane Cutoff</span>
+        <span class="mono accent-cyan" id="lbl-lane-cut">8</span>
+      </div>
+      <input id="sl-lane-cut" type="range" min="0" max="90" step="2" value="8" class="ui-slider" />
+
+      <div class="meter-head" style="margin-top:6px;">
+        <span>Mark Width</span>
+        <span class="mono accent-cyan" id="lbl-lane-size">1.5×</span>
+      </div>
+      <input id="sl-lane-size" type="range" min="6" max="24" step="1" value="15" class="ui-slider" />
+    </div>
+
+    <div class="divider"></div>
+    <div class="slider-group">
+      <div class="meter-head">
+        <span>Min Confidence Filter</span>
+        <span class="mono accent-emerald" id="val-min-conf">0% (All)</span>
+      </div>
+      <input id="rng-min-conf" type="range" min="0" max="95" step="5" value="0" class="ui-slider" />
+
+      <div class="meter-head" style="margin-top:6px;">
+        <span>Z-Slice Ceiling Cut</span>
+        <span class="mono accent-amber" id="val-z-slice">100% (Off)</span>
+      </div>
+      <input id="rng-z-slice" type="range" min="10" max="100" step="2" value="100" class="ui-slider" />
+
+      <div class="meter-head" style="margin-top:6px;">
+        <span>Lighting Brightness</span>
+        <span class="mono accent-cyan" id="val-bright">1.08×</span>
+      </div>
+      <input id="rng-bright" type="range" min="0.60" max="1.60" step="0.05" value="1.08" class="ui-slider" />
+    </div>
+
+    <div class="divider"></div>
+    <div class="section-label">Display Options</div>
+    <label class="toggle-row">
+      <input type="checkbox" id="chk-cutaway" checked />
+      <span>See-Through Shell Cutaway (C)</span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" id="chk-traj" checked />
+      <span>Trajectory &amp; Loop-Closure Arcs</span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" id="chk-ego" checked />
+      <span>Show Sensor Vehicle / Rig</span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" id="chk-grid" />
+      <span>Ground Grid</span>
+    </label>
+  </aside>
+
+  <div class="controls-hint">
+    Dbl-Click: Set Pivot · Drag: Orbit · Right-Drag: Pan · WASD/QE: Fly · C: Cutaway · Space: Tour
+  </div>
+
+  <script type="module" src="./app.js?v=20261229_s2"></script>
+</body>
+</html>

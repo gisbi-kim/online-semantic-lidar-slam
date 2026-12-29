@@ -1,0 +1,149 @@
+{
+  "datasets": [
+    {
+      "id": "kitti_06",
+      "title": "KITTI 06 Loop",
+      "subtitle": "Full 10Hz \u00b7 HDL-64E + OXTS IMU \u00b7 8 PGO Loops + HD Lanes",
+      "sensor": "Velodyne HDL-64E",
+      "tag": "Driving \u00b7 Loop Closure",
+      "ego_rig": "kitti",
+      "voxel_size": 0.15,
+      "has_feat": false,
+      "has_lanes": true,
+      "stats": {
+        "num_tris": 6114513,
+        "num_verts": 4469452,
+        "num_tiles": 107,
+        "num_loops": 8,
+        "lane_pts": 528634,
+        "raw_vbo_mb": 332.38,
+        "mesh_gz_mb": 40.05,
+        "lanes_gz_mb": 1.74,
+        "gz_total_mb": 41.79,
+        "max_tile_mb": 0.59,
+        "compression_ratio": 8.0
+      }
+    },
+    {
+      "id": "kitti_07",
+      "title": "KITTI 07 Urban",
+      "subtitle": "Full 10Hz \u00b7 HDL-64E + OXTS IMU \u00b7 Residential Loop + HD Lanes",
+      "sensor": "Velodyne HDL-64E",
+      "tag": "Driving \u00b7 Urban",
+      "ego_rig": "kitti",
+      "voxel_size": 0.15,
+      "has_feat": false,
+      "has_lanes": true,
+      "stats": {
+        "num_tris": 5764961,
+        "num_verts": 4225872,
+        "num_tiles": 99,
+        "num_loops": 2,
+        "lane_pts": 295009,
+        "raw_vbo_mb": 313.38,
+        "mesh_gz_mb": 40.41,
+        "lanes_gz_mb": 1.11,
+        "gz_total_mb": 41.52,
+        "max_tile_mb": 0.61,
+        "compression_ratio": 7.5
+      }
+    },
+    {
+      "id": "oxford_kc3",
+      "title": "Oxford \u00b7 Keble College",
+      "subtitle": "Hesai QT64 \u00b7 Brick Courtyard \u00b7 PCA-RGB + 24-Cluster + TTA",
+      "sensor": "Hesai QT64",
+      "tag": "Handheld \u00b7 Feature TTA",
+      "ego_rig": "pedestrian",
+      "voxel_size": 0.12,
+      "has_feat": true,
+      "has_lanes": false,
+      "stats": {
+        "num_tris": 2610230,
+        "num_verts": 2253248,
+        "num_tiles": 52,
+        "num_loops": 5,
+        "lane_pts": 0,
+        "raw_vbo_mb": 156.83,
+        "mesh_gz_mb": 20.83,
+        "lanes_gz_mb": 0.0,
+        "gz_total_mb": 20.83,
+        "max_tile_mb": 0.64,
+        "compression_ratio": 7.5
+      }
+    },
+    {
+      "id": "nc_quad_easy",
+      "title": "Newer College \u00b7 Quad",
+      "subtitle": "Ouster OS0-128 \u00b7 Gothic Quadrangle \u00b7 PCA-RGB + 24-Cluster + TTA",
+      "sensor": "Ouster OS0-128",
+      "tag": "Handheld \u00b7 Feature TTA",
+      "ego_rig": "pedestrian",
+      "voxel_size": 0.1,
+      "has_feat": true,
+      "has_lanes": false,
+      "stats": {
+        "num_tris": 2243385,
+        "num_verts": 1998348,
+        "num_tiles": 38,
+        "num_loops": 6,
+        "lane_pts": 0,
+        "raw_vbo_mb": 134.79,
+        "mesh_gz_mb": 17.38,
+        "lanes_gz_mb": 0.0,
+        "gz_total_mb": 17.38,
+        "max_tile_mb": 0.59,
+        "compression_ratio": 7.8
+      }
+    },
+    {
+      "id": "mulran_dcc02",
+      "title": "MulRan DCC02 (4.27 km)",
+      "subtitle": "Ouster OS1-64 \u00b7 100Hz IMU \u00b7 55 Loop Closures + HD Lanes",
+      "sensor": "Ouster OS1-64",
+      "tag": "4.3 km \u00b7 Reverse Loops",
+      "ego_rig": "mulran",
+      "voxel_size": 0.22,
+      "has_feat": false,
+      "has_lanes": true,
+      "stats": {
+        "num_tris": 5416903,
+        "num_verts": 4057351,
+        "num_tiles": 100,
+        "num_loops": 55,
+        "lane_pts": 677198,
+        "raw_vbo_mb": 294.46,
+        "mesh_gz_mb": 42.64,
+        "lanes_gz_mb": 2.1,
+        "gz_total_mb": 44.75,
+        "max_tile_mb": 0.7,
+        "compression_ratio": 6.6
+      }
+    },
+    {
+      "id": "kaist02",
+      "title": "MulRan KAIST02 (5.97 km)",
+      "subtitle": "Ouster OS1-64 \u00b7 100Hz IMU \u00b7 Campus Loop + '30' & Crosswalk Lanes",
+      "sensor": "Ouster OS1-64",
+      "tag": "6.0 km \u00b7 Large Scale",
+      "ego_rig": "mulran",
+      "voxel_size": 0.25,
+      "has_feat": false,
+      "has_lanes": true,
+      "stats": {
+        "num_tris": 1795124,
+        "num_verts": 1302876,
+        "num_tiles": 33,
+        "num_loops": 78,
+        "lane_pts": 749631,
+        "raw_vbo_mb": 97.58,
+        "mesh_gz_mb": 13.76,
+        "lanes_gz_mb": 2.39,
+        "gz_total_mb": 16.15,
+        "max_tile_mb": 0.68,
+        "compression_ratio": 6.0
+      }
+    }
+  ],
+  "total_gz_mb": 182.42
+}
